@@ -68,7 +68,7 @@ export default function AdminSystemSection() {
         throw new Error(data.message || data.error || "Erreur serveur");
       }
 
-      setStats(data);
+      setStats(data.stats);
       setError(null);
 
       const lastSevenDays: any[] = [];
@@ -76,7 +76,7 @@ export default function AdminSystemSection() {
         const date = new Date();
         date.setDate(date.getDate() - i);
         const dateStr = date.toISOString().split("T")[0];
-        const activity = data.activityByDay?.[dateStr] || 0;
+        const activity = data.stats.activityByDay?.[dateStr] || 0;
 
         lastSevenDays.push({
           date: date.toLocaleDateString("fr-FR", {
