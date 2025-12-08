@@ -89,9 +89,9 @@ export default function AdminSystemSection() {
       setChartData(lastSevenDays);
 
       setPlanData([
-        { name: "Free", value: data.freeUsers, color: "#64748b" },
-        { name: "Premium", value: data.proUsers, color: "#3b82f6" },
-        { name: "Admin", value: data.adminUsers, color: "#8b5cf6" },
+        { name: "Free", value: data.stats.freeUsers, color: "#64748b" },
+        { name: "Premium", value: data.stats.proUsers, color: "#3b82f6" },
+        { name: "Admin", value: data.stats.adminUsers, color: "#8b5cf6" },
       ]);
     } catch (error) {
       const errorMsg =
