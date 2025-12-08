@@ -111,10 +111,6 @@ export default function AdminStats() {
     );
   }
 
-  const storagePercent = Math.round(
-    (stats.storage.used / stats.storage.total) * 100,
-  );
-
   return (
     <div className="space-y-6">
       {/* Header */}
