@@ -68,7 +68,7 @@ export default function AdminSystemSection() {
         throw new Error(data.message || data.error || "Erreur serveur");
       }
 
-      setStats(data);
+      setStats(data.stats);
       setError(null);
 
       const lastSevenDays: any[] = [];
@@ -76,7 +76,7 @@ export default function AdminSystemSection() {
         const date = new Date();
         date.setDate(date.getDate() - i);
         const dateStr = date.toISOString().split("T")[0];
-        const activity = data.activityByDay?.[dateStr] || 0;
+        const activity = data.stats.activityByDay?.[dateStr] || 0;
 
         lastSevenDays.push({
           date: date.toLocaleDateString("fr-FR", {
@@ -89,9 +89,9 @@ export default function AdminSystemSection() {
       setChartData(lastSevenDays);
 
       setPlanData([
-        { name: "Free", value: data.freeUsers, color: "#64748b" },
-        { name: "Premium", value: data.proUsers, color: "#3b82f6" },
-        { name: "Admin", value: data.adminUsers, color: "#8b5cf6" },
+        { name: "Free", value: data.stats.freeUsers, color: "#64748b" },
+        { name: "Premium", value: data.stats.proUsers, color: "#3b82f6" },
+        { name: "Admin", value: data.stats.adminUsers, color: "#8b5cf6" },
       ]);
     } catch (error) {
       const errorMsg =
