@@ -267,15 +267,19 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     return res.json(responseData);
   } catch (error) {
     if (error instanceof z.ZodError) {
+      console.error("Validation error:", error.errors);
       return res.status(400).json({
         error: "Invalid request body",
         details: error.errors,
       });
     }
 
+    const errorMessage = error instanceof Error ? error.message : "Internal server error";
     console.error("AI route error:", error);
+    console.error("Error message:", errorMessage);
+
     return res.status(500).json({
-      error: error instanceof Error ? error.message : "Internal server error",
+      error: errorMessage,
     });
   }
 };
