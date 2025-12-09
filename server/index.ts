@@ -56,7 +56,7 @@ import {
 } from "./middleware/security";
 
 export function createServer() {
-  // Initialize Firebase Admin SDK
+  // Initialize Firebase Admin SDK - REQUIRED
   initializeFirebaseAdmin();
 
   const app = express();
@@ -118,6 +118,17 @@ export function createServer() {
   apiRouter.get("/ping", (_req, res) => {
     const ping = process.env.PING_MESSAGE ?? "ping";
     res.json({ message: ping });
+  });
+
+  // Health check endpoint
+  apiRouter.get("/health", (_req, res) => {
+    const { isAdminInitialized } = require("./lib/firebase-admin");
+    const fbStatus = isAdminInitialized();
+    res.json({
+      status: "ok",
+      firebase: fbStatus ? "initialized" : "not initialized",
+      timestamp: new Date().toISOString(),
+    });
   });
 
   apiRouter.get("/demo", handleDemo);

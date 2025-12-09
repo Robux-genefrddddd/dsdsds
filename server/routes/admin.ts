@@ -29,9 +29,10 @@ export const handleGetAllUsers: RequestHandler = async (req, res) => {
 
     return res.json({ success: true, users });
   } catch (error) {
-    console.error("Get users error:", error);
+    console.error("[Admin] Get users error:", error);
     const message = error instanceof Error ? error.message : "Operation failed";
-    return res.status(401).json({ success: false, message });
+    const status = message.includes("not initialized") ? 503 : 401;
+    return res.status(status).json({ success: false, error: message });
   }
 };
 
@@ -47,10 +48,15 @@ export const handlePromoteUser: RequestHandler = async (req, res) => {
 
     return res.json({ success: true, message: "User promoted to admin" });
   } catch (error) {
-    console.error("Promote user error:", error);
-    const status = error instanceof z.ZodError ? 400 : 401;
+    console.error("[Admin] Promote user error:", error);
+    if (error instanceof z.ZodError) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Invalid user ID format" });
+    }
     const message = error instanceof Error ? error.message : "Operation failed";
-    return res.status(status).json({ success: false, message });
+    const status = message.includes("not initialized") ? 503 : 401;
+    return res.status(status).json({ success: false, error: message });
   }
 };
 
@@ -66,10 +72,15 @@ export const handleDemoteUser: RequestHandler = async (req, res) => {
 
     return res.json({ success: true, message: "User demoted" });
   } catch (error) {
-    console.error("Demote user error:", error);
-    const status = error instanceof z.ZodError ? 400 : 401;
+    console.error("[Admin] Demote user error:", error);
+    if (error instanceof z.ZodError) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Invalid user ID format" });
+    }
     const message = error instanceof Error ? error.message : "Operation failed";
-    return res.status(status).json({ success: false, message });
+    const status = message.includes("not initialized") ? 503 : 401;
+    return res.status(status).json({ success: false, error: message });
   }
 };
 
@@ -90,10 +101,15 @@ export const handleBanUser: RequestHandler = async (req, res) => {
 
     return res.json({ success: true, message: "User banned" });
   } catch (error) {
-    console.error("Ban user error:", error);
-    const status = error instanceof z.ZodError ? 400 : 401;
+    console.error("[Admin] Ban user error:", error);
+    if (error instanceof z.ZodError) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Invalid request format" });
+    }
     const message = error instanceof Error ? error.message : "Operation failed";
-    return res.status(status).json({ success: false, message });
+    const status = message.includes("not initialized") ? 503 : 401;
+    return res.status(status).json({ success: false, error: message });
   }
 };
 
@@ -316,9 +332,10 @@ export const handleGetSystemStats: RequestHandler = async (req, res) => {
 
     return res.json({ success: true, stats });
   } catch (error) {
-    console.error("Get system stats error:", error);
+    console.error("[Admin] Get system stats error:", error);
     const message = error instanceof Error ? error.message : "Operation failed";
-    return res.status(401).json({ success: false, message });
+    const status = message.includes("not initialized") ? 503 : 401;
+    return res.status(status).json({ success: false, error: message });
   }
 };
 

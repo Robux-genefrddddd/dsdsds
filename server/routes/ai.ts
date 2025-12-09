@@ -20,6 +20,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const auth = getAdminAuth();
 
     if (!auth) {
+      console.error("Firebase Auth not initialized");
       return res.status(503).json({
         error: "Service temporarily unavailable. Firebase not initialized.",
       });
@@ -29,6 +30,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     try {
       decoded = await auth.verifyIdToken(idToken);
     } catch (error) {
+      console.error("Token verification failed:", error);
       return res.status(401).json({
         error: "Unauthorized: Invalid or expired token",
       });
@@ -37,54 +39,37 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const userId = decoded.uid;
 
     // Get user data and verify credits
-    const db = getAdminDb();
-
-    if (!db) {
+    let db;
+    try {
+      db = getAdminDb();
+    } catch (dbError) {
+      console.error("[AI] Firebase Firestore error:", dbError);
       return res.status(503).json({
         error: "Service temporarily unavailable. Firebase not initialized.",
       });
     }
 
-    const userDocRef = db.collection("users").doc(userId);
-    const userDocSnap = await userDocRef.get();
-
+    // Ensure user exists (create if missing)
     let userData: any;
-
-    if (!userDocSnap.exists) {
-      // Auto-create user document if it doesn't exist (handles partial registration failures)
-      console.warn(
-        `User document not found for ${userId}. Creating with default settings.`,
+    try {
+      const { FirebaseAdminService } = await import("../lib/firebase-admin");
+      userData = await FirebaseAdminService.ensureUserExists(
+        userId,
+        decoded.email || "",
       );
+      console.log(`[AI] User verified/created: ${userId}`);
+    } catch (error) {
+      console.error(`[AI] Error ensuring user exists: ${error}`);
+      return res.status(500).json({
+        error: "Failed to initialize user profile. Please try again.",
+      });
+    }
 
-      const defaultUserData = {
-        uid: userId,
-        email: decoded.email || "",
-        displayName: decoded.email?.split("@")[0] || "User",
-        plan: "Free",
-        role: "user",
-        category: "individual",
-        messagesUsed: 0,
-        messagesLimit: 10,
-        createdAt: Date.now(),
-        isAdmin: false,
-      };
-
-      try {
-        await userDocRef.set(defaultUserData);
-        userData = defaultUserData;
-      } catch (createError) {
-        console.error("Failed to create user document:", createError);
-        return res.status(500).json({
-          error: "Failed to initialize user profile. Please try again.",
-        });
-      }
-    } else {
-      userData = userDocSnap.data();
-      if (!userData) {
-        return res.status(404).json({
-          error: "User data not found",
-        });
-      }
+    if (!userData) {
+      console.error(`[AI] No user data returned for ${userId}`);
+      return res.status(500).json({
+        error: "Error reading user profile. Please try again.",
+      });
     }
 
     // Check if user has credits
@@ -92,6 +77,9 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const messagesLimit = userData.messagesLimit || 10;
 
     if (messagesUsed >= messagesLimit) {
+      console.warn(
+        `User ${userId} has no messages left: ${messagesUsed}/${messagesLimit}`,
+      );
       return res.status(403).json({
         error: "No credits available. Please activate a license.",
         messagesUsed,
@@ -100,7 +88,8 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     }
 
     // Check if user is banned
-    if (userData.banned === true) {
+    if (userData.isBanned === true || userData.banned === true) {
+      console.warn(`Banned user ${userId} attempted to send message`);
       return res.status(403).json({
         error: "Your account has been banned.",
       });
@@ -223,10 +212,14 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const content = data?.choices?.[0]?.message?.content || "Pas de réponse";
 
     // Update user message count in Firestore
+    const newMessagesUsed = messagesUsed + 1;
     try {
       await userDocRef.update({
-        messagesUsed: messagesUsed + 1,
+        messagesUsed: newMessagesUsed,
       });
+      console.log(
+        `Updated message count for ${userId}: ${newMessagesUsed}/${messagesLimit}`,
+      );
     } catch (updateError) {
       console.error("Failed to update message count:", updateError);
       // Log but don't fail the response - user got their answer
@@ -235,7 +228,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     // Prepare response
     const responseData = {
       content,
-      messagesUsed: messagesUsed + 1,
+      messagesUsed: newMessagesUsed,
       messagesLimit,
     };
 
@@ -249,15 +242,20 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     return res.json(responseData);
   } catch (error) {
     if (error instanceof z.ZodError) {
+      console.error("Validation error:", error.errors);
       return res.status(400).json({
         error: "Invalid request body",
         details: error.errors,
       });
     }
 
+    const errorMessage =
+      error instanceof Error ? error.message : "Internal server error";
     console.error("AI route error:", error);
+    console.error("Error message:", errorMessage);
+
     return res.status(500).json({
-      error: error instanceof Error ? error.message : "Internal server error",
+      error: errorMessage,
     });
   }
 };

@@ -61,11 +61,13 @@ export class AIService {
       // Get current user's ID token
       const idToken = await auth.currentUser?.getIdToken();
       if (!idToken) {
+        console.error("No ID token available - user may not be authenticated");
         throw new Error("Not authenticated. Please log in again.");
       }
 
       let response: Response;
       try {
+        console.debug("Sending AI chat request...");
         response = await fetch("/api/ai/chat", {
           method: "POST",
           headers: {
@@ -94,6 +96,7 @@ export class AIService {
       // Read response status first (doesn't consume body)
       const status = response.status;
       const ok = response.ok;
+      console.debug(`AI Chat API responded with status ${status}`);
 
       // Now read the body
       let responseText: string;
@@ -132,14 +135,19 @@ export class AIService {
       // Check HTTP status
       if (!ok) {
         const errorMessage = data?.error || `API error: ${status}`;
+        console.error(`AI Chat API error: ${errorMessage}`);
         throw new Error(errorMessage);
       }
 
       return data.content || "Pas de réponse";
     } catch (error) {
-      throw error instanceof Error
-        ? error
-        : new Error("Erreur lors de la requête IA");
+      const finalError =
+        error instanceof Error
+          ? error
+          : new Error("Erreur lors de la requête IA");
+
+      console.error("AIService.sendMessage error:", finalError);
+      throw finalError;
     }
   }
 
