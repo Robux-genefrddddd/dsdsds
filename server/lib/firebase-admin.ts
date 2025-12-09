@@ -75,18 +75,18 @@ export function initializeFirebaseAdmin() {
 }
 
 export function getAdminDb() {
-  if (!initialized || !adminDb) {
+  if (!adminDb) {
     throw new Error(
-      "Firebase Firestore not initialized. Check environment variables.",
+      "Firebase Firestore not initialized. Set FIREBASE_SERVICE_ACCOUNT_KEY environment variable.",
     );
   }
   return adminDb;
 }
 
 export function getAdminAuth() {
-  if (!initialized || !adminAuth) {
+  if (!adminAuth) {
     throw new Error(
-      "Firebase Auth not initialized. Check environment variables.",
+      "Firebase Auth not initialized. Set FIREBASE_SERVICE_ACCOUNT_KEY environment variable.",
     );
   }
   return adminAuth;
