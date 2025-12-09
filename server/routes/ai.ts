@@ -106,6 +106,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const messagesLimit = userData.messagesLimit || 10;
 
     if (messagesUsed >= messagesLimit) {
+      console.warn(`User ${userId} has no messages left: ${messagesUsed}/${messagesLimit}`);
       return res.status(403).json({
         error: "No credits available. Please activate a license.",
         messagesUsed,
@@ -114,7 +115,8 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     }
 
     // Check if user is banned
-    if (userData.banned === true) {
+    if (userData.isBanned === true || userData.banned === true) {
+      console.warn(`Banned user ${userId} attempted to send message`);
       return res.status(403).json({
         error: "Your account has been banned.",
       });
