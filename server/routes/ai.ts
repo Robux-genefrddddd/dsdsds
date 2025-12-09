@@ -77,7 +77,9 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const messagesLimit = userData.messagesLimit || 10;
 
     if (messagesUsed >= messagesLimit) {
-      console.warn(`User ${userId} has no messages left: ${messagesUsed}/${messagesLimit}`);
+      console.warn(
+        `User ${userId} has no messages left: ${messagesUsed}/${messagesLimit}`,
+      );
       return res.status(403).json({
         error: "No credits available. Please activate a license.",
         messagesUsed,
@@ -215,7 +217,9 @@ export const handleAIChat: RequestHandler = async (req, res) => {
       await userDocRef.update({
         messagesUsed: newMessagesUsed,
       });
-      console.log(`Updated message count for ${userId}: ${newMessagesUsed}/${messagesLimit}`);
+      console.log(
+        `Updated message count for ${userId}: ${newMessagesUsed}/${messagesLimit}`,
+      );
     } catch (updateError) {
       console.error("Failed to update message count:", updateError);
       // Log but don't fail the response - user got their answer
@@ -245,7 +249,8 @@ export const handleAIChat: RequestHandler = async (req, res) => {
       });
     }
 
-    const errorMessage = error instanceof Error ? error.message : "Internal server error";
+    const errorMessage =
+      error instanceof Error ? error.message : "Internal server error";
     console.error("AI route error:", error);
     console.error("Error message:", errorMessage);
 

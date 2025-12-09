@@ -141,9 +141,10 @@ export class AIService {
 
       return data.content || "Pas de réponse";
     } catch (error) {
-      const finalError = error instanceof Error
-        ? error
-        : new Error("Erreur lors de la requête IA");
+      const finalError =
+        error instanceof Error
+          ? error
+          : new Error("Erreur lors de la requête IA");
 
       console.error("AIService.sendMessage error:", finalError);
       throw finalError;

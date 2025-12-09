@@ -729,10 +729,7 @@ export class FirebaseAdminService {
   static async enableIAMaintenance(adminUid: string, message: string = "") {
     const db = getAdminDb();
 
-    const currentDoc = await db
-      .collection("settings")
-      .doc("maintenance")
-      .get();
+    const currentDoc = await db.collection("settings").doc("maintenance").get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
     await db
@@ -753,10 +750,7 @@ export class FirebaseAdminService {
   static async disableIAMaintenance(adminUid: string) {
     const db = getAdminDb();
 
-    const currentDoc = await db
-      .collection("settings")
-      .doc("maintenance")
-      .get();
+    const currentDoc = await db.collection("settings").doc("maintenance").get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
     await db
@@ -778,10 +772,7 @@ export class FirebaseAdminService {
   ) {
     const db = getAdminDb();
 
-    const currentDoc = await db
-      .collection("settings")
-      .doc("maintenance")
-      .get();
+    const currentDoc = await db.collection("settings").doc("maintenance").get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
     await db
@@ -805,10 +796,7 @@ export class FirebaseAdminService {
   static async disableLicenseMaintenance(adminUid: string) {
     const db = getAdminDb();
 
-    const currentDoc = await db
-      .collection("settings")
-      .doc("maintenance")
-      .get();
+    const currentDoc = await db.collection("settings").doc("maintenance").get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
     await db
@@ -831,10 +819,7 @@ export class FirebaseAdminService {
   ) {
     const db = getAdminDb();
 
-    const currentDoc = await db
-      .collection("settings")
-      .doc("maintenance")
-      .get();
+    const currentDoc = await db.collection("settings").doc("maintenance").get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
     await db
@@ -859,10 +844,7 @@ export class FirebaseAdminService {
   static async disablePlannedMaintenance(adminUid: string) {
     const db = getAdminDb();
 
-    const currentDoc = await db
-      .collection("settings")
-      .doc("maintenance")
-      .get();
+    const currentDoc = await db.collection("settings").doc("maintenance").get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
     await db
