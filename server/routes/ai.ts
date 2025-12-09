@@ -48,57 +48,27 @@ export const handleAIChat: RequestHandler = async (req, res) => {
       });
     }
 
-    const userDocRef = db.collection("users").doc(userId);
-    let userDocSnap;
+    // Ensure user exists (create if missing)
+    let userData: any;
     try {
-      userDocSnap = await userDocRef.get();
-    } catch (fetchError) {
-      console.error("Error fetching user document:", fetchError);
+      const { FirebaseAdminService } = await import("../lib/firebase-admin");
+      userData = await FirebaseAdminService.ensureUserExists(
+        userId,
+        decoded.email || "",
+      );
+      console.log(`[AI] User verified/created: ${userId}`);
+    } catch (error) {
+      console.error(`[AI] Error ensuring user exists: ${error}`);
       return res.status(500).json({
-        error: "Error accessing user profile. Please try again.",
+        error: "Failed to initialize user profile. Please try again.",
       });
     }
 
-    let userData: any;
-
-    if (!userDocSnap.exists) {
-      // Auto-create user document if it doesn't exist (handles partial registration failures)
-      console.warn(
-        `User document not found for ${userId}. Creating with default settings.`,
-      );
-
-      const defaultUserData = {
-        uid: userId,
-        email: decoded.email || "",
-        displayName: decoded.email?.split("@")[0] || "User",
-        plan: "Free",
-        role: "user",
-        category: "individual",
-        messagesUsed: 0,
-        messagesLimit: 10,
-        createdAt: new Date().getTime(),
-        isAdmin: false,
-        isBanned: false,
-      };
-
-      try {
-        await userDocRef.set(defaultUserData);
-        userData = defaultUserData;
-        console.log(`User document created for ${userId}`);
-      } catch (createError) {
-        console.error("Failed to create user document:", createError);
-        return res.status(500).json({
-          error: "Failed to initialize user profile. Please try again.",
-        });
-      }
-    } else {
-      userData = userDocSnap.data();
-      if (!userData) {
-        console.error(`User document exists but has no data for ${userId}`);
-        return res.status(500).json({
-          error: "Error reading user profile. Please try again.",
-        });
-      }
+    if (!userData) {
+      console.error(`[AI] No user data returned for ${userId}`);
+      return res.status(500).json({
+        error: "Error reading user profile. Please try again.",
+      });
     }
 
     // Check if user has credits
