@@ -20,6 +20,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const auth = getAdminAuth();
 
     if (!auth) {
+      console.error("Firebase Auth not initialized");
       return res.status(503).json({
         error: "Service temporarily unavailable. Firebase not initialized.",
       });
@@ -29,6 +30,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     try {
       decoded = await auth.verifyIdToken(idToken);
     } catch (error) {
+      console.error("Token verification failed:", error);
       return res.status(401).json({
         error: "Unauthorized: Invalid or expired token",
       });
@@ -40,13 +42,22 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const db = getAdminDb();
 
     if (!db) {
+      console.error("Firebase Firestore not initialized");
       return res.status(503).json({
         error: "Service temporarily unavailable. Firebase not initialized.",
       });
     }
 
     const userDocRef = db.collection("users").doc(userId);
-    const userDocSnap = await userDocRef.get();
+    let userDocSnap;
+    try {
+      userDocSnap = await userDocRef.get();
+    } catch (fetchError) {
+      console.error("Error fetching user document:", fetchError);
+      return res.status(500).json({
+        error: "Error accessing user profile. Please try again.",
+      });
+    }
 
     let userData: any;
 
@@ -65,13 +76,15 @@ export const handleAIChat: RequestHandler = async (req, res) => {
         category: "individual",
         messagesUsed: 0,
         messagesLimit: 10,
-        createdAt: Date.now(),
+        createdAt: new Date().getTime(),
         isAdmin: false,
+        isBanned: false,
       };
 
       try {
         await userDocRef.set(defaultUserData);
         userData = defaultUserData;
+        console.log(`User document created for ${userId}`);
       } catch (createError) {
         console.error("Failed to create user document:", createError);
         return res.status(500).json({
@@ -81,8 +94,9 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     } else {
       userData = userDocSnap.data();
       if (!userData) {
-        return res.status(404).json({
-          error: "User data not found",
+        console.error(`User document exists but has no data for ${userId}`);
+        return res.status(500).json({
+          error: "Error reading user profile. Please try again.",
         });
       }
     }
