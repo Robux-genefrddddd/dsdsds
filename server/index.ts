@@ -57,7 +57,18 @@ import {
 
 export function createServer() {
   // Initialize Firebase Admin SDK
-  initializeFirebaseAdmin();
+  try {
+    initializeFirebaseAdmin();
+  } catch (error) {
+    console.error(
+      "[Server] FATAL: Failed to initialize Firebase. App will not work.",
+    );
+    console.error(
+      "[Server] Error:",
+      error instanceof Error ? error.message : String(error),
+    );
+    throw error;
+  }
 
   const app = express();
 
