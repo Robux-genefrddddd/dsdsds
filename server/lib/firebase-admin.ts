@@ -5,72 +5,49 @@ import { getAuth } from "firebase-admin/auth";
 let adminDb: ReturnType<typeof getFirestore> | null = null;
 let adminAuth: ReturnType<typeof getAuth> | null = null;
 let initialized = false;
+let initError: Error | null = null;
 
 export function initializeFirebaseAdmin() {
-  if (initialized) return;
+  if (initialized) {
+    if (initError) throw initError;
+    return;
+  }
 
   try {
-    // Support two initialization methods:
-    // 1. Full JSON in FIREBASE_SERVICE_ACCOUNT_KEY (for local development)
-    // 2. Individual env variables (for Vercel/production)
+    console.log("[Firebase] Starting initialization...");
 
     let serviceAccount: any;
-
     const fullJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-    if (fullJson) {
-      try {
-        serviceAccount = JSON.parse(fullJson);
-      } catch {
-        console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY JSON");
-        return;
-      }
-    } else {
-      // Build service account from individual environment variables
-      const projectId = process.env.FIREBASE_PROJECT_ID;
-      const privateKeyId = process.env.FIREBASE_PRIVATE_KEY_ID;
-      const privateKey = process.env.FIREBASE_PRIVATE_KEY;
-      const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-      const clientId = process.env.FIREBASE_CLIENT_ID;
 
-      if (
-        !projectId ||
-        !privateKeyId ||
-        !privateKey ||
-        !clientEmail ||
-        !clientId
-      ) {
-        console.error(
-          "CRITICAL: Firebase service account credentials not configured.",
-        );
-        console.error(
-          "Set either FIREBASE_SERVICE_ACCOUNT_KEY (full JSON) or these individual variables:",
-        );
-        console.error("  - FIREBASE_PROJECT_ID");
-        console.error("  - FIREBASE_PRIVATE_KEY_ID");
-        console.error("  - FIREBASE_PRIVATE_KEY");
-        console.error("  - FIREBASE_CLIENT_EMAIL");
-        console.error("  - FIREBASE_CLIENT_ID");
-        return;
-      }
+    if (!fullJson) {
+      throw new Error(
+        "FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set",
+      );
+    }
 
-      serviceAccount = {
-        type: "service_account",
-        project_id: projectId,
-        private_key_id: privateKeyId,
-        private_key: privateKey.replace(/\\n/g, "\n"), // Handle escaped newlines
-        client_email: clientEmail,
-        client_id: clientId,
-        auth_uri: "https://accounts.google.com/o/oauth2/auth",
-        token_uri: "https://oauth2.googleapis.com/token",
-        auth_provider_x509_cert_url:
-          "https://www.googleapis.com/oauth2/v1/certs",
-      };
+    try {
+      serviceAccount = JSON.parse(fullJson);
+      console.log(
+        `[Firebase] Loaded service account for project: ${serviceAccount.project_id}`,
+      );
+    } catch (parseError) {
+      throw new Error(
+        `Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY: ${parseError instanceof Error ? parseError.message : String(parseError)}`,
+      );
+    }
+
+    if (!serviceAccount.project_id) {
+      throw new Error("Service account missing project_id");
     }
 
     let app;
-    if (getApps().length > 0) {
+    const existingApps = getApps();
+
+    if (existingApps.length > 0) {
+      console.log("[Firebase] Using existing app instance");
       app = getApp();
     } else {
+      console.log("[Firebase] Creating new app instance");
       app = initializeApp({
         credential: cert(serviceAccount),
         projectId: serviceAccount.project_id,
@@ -81,45 +58,53 @@ export function initializeFirebaseAdmin() {
     adminAuth = getAuth(app);
     initialized = true;
 
-    console.log("Firebase Admin SDK initialized securely");
+    console.log("[Firebase] ✅ Successfully initialized (Auth + Firestore)");
   } catch (error) {
-    console.error("Failed to initialize Firebase Admin SDK:", error);
-    throw error;
+    initError = error instanceof Error ? error : new Error(String(error));
+    console.error("[Firebase] ❌ Initialization failed:", initError.message);
+    console.error("[Firebase] Stack:", initError.stack);
+    throw initError;
   }
 }
 
 export function getAdminDb() {
+  if (!initialized || !adminDb) {
+    throw new Error(
+      "Firebase Firestore not initialized. Check environment variables.",
+    );
+  }
   return adminDb;
 }
 
 export function getAdminAuth() {
+  if (!initialized || !adminAuth) {
+    throw new Error(
+      "Firebase Auth not initialized. Check environment variables.",
+    );
+  }
   return adminAuth;
 }
 
 export function isAdminInitialized(): boolean {
-  return adminDb !== null && adminAuth !== null;
+  return initialized && adminDb !== null && adminAuth !== null;
 }
 
 export class FirebaseAdminService {
   static getAdminDb() {
-    return adminDb;
+    return getAdminDb();
   }
 
   static getAdminAuth() {
-    return adminAuth;
+    return getAdminAuth();
   }
 
   // Verify admin status via Firebase Admin SDK
   static async verifyAdmin(idToken: string): Promise<string> {
-    if (!adminAuth || !adminDb) {
-      throw new Error("Firebase Admin SDK not initialized");
-    }
+    const auth = getAdminAuth();
+    const db = getAdminDb();
 
-    const decodedToken = await adminAuth.verifyIdToken(idToken);
-    const userDoc = await adminDb
-      .collection("users")
-      .doc(decodedToken.uid)
-      .get();
+    const decodedToken = await auth.verifyIdToken(idToken);
+    const userDoc = await db.collection("users").doc(decodedToken.uid).get();
 
     if (!userDoc.exists || !userDoc.data()?.isAdmin) {
       await this.logAdminAction(decodedToken.uid, "UNAUTHORIZED_ADMIN_ACCESS", {
@@ -137,10 +122,9 @@ export class FirebaseAdminService {
     action: string,
     data: Record<string, any> = {},
   ) {
-    if (!adminDb) return;
-
     try {
-      await adminDb.collection("admin_logs").add({
+      const db = getAdminDb();
+      await db.collection("admin_logs").add({
         adminUid,
         action,
         data,
@@ -148,25 +132,25 @@ export class FirebaseAdminService {
         ipAddress: data.ipAddress || "unknown",
       });
     } catch (error) {
-      console.error("Failed to log admin action:", error);
+      console.error("[Firebase] Failed to log admin action:", error);
     }
   }
 
   // Get user by ID
   static async getUser(userId: string) {
-    if (!adminDb) throw new Error("Database not initialized");
-    const doc = await adminDb.collection("users").doc(userId).get();
+    const db = getAdminDb();
+    const doc = await db.collection("users").doc(userId).get();
     if (!doc.exists) return null;
     return { uid: doc.id, ...doc.data() };
   }
 
   // Get all users with pagination
   static async getAllUsers(limit = 100, startAfter?: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    let query: any = adminDb.collection("users").limit(limit);
+    let query: any = db.collection("users").limit(limit);
     if (startAfter) {
-      const startDoc = await adminDb.collection("users").doc(startAfter).get();
+      const startDoc = await db.collection("users").doc(startAfter).get();
       query = query.startAfter(startDoc);
     }
 
@@ -186,13 +170,41 @@ export class FirebaseAdminService {
     }));
   }
 
+  // Ensure user exists or create with defaults
+  static async ensureUserExists(userId: string, email: string = "") {
+    const db = getAdminDb();
+    const userRef = db.collection("users").doc(userId);
+    const userDoc = await userRef.get();
+
+    if (userDoc.exists) {
+      return userDoc.data();
+    }
+
+    const defaultUserData = {
+      uid: userId,
+      email: email,
+      displayName: email.split("@")[0] || "User",
+      plan: "Free",
+      role: "user",
+      category: "individual",
+      messagesUsed: 0,
+      messagesLimit: 10,
+      createdAt: Timestamp.now(),
+      isAdmin: false,
+      isBanned: false,
+    };
+
+    await userRef.set(defaultUserData);
+    return defaultUserData;
+  }
+
   // Update user plan
   static async updateUserPlan(
     adminUid: string,
     userId: string,
     plan: "Free" | "Classic" | "Pro",
   ) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
@@ -203,7 +215,7 @@ export class FirebaseAdminService {
       Pro: 1000,
     };
 
-    await adminDb.collection("users").doc(userId).update({
+    await db.collection("users").doc(userId).update({
       plan,
       messagesLimit: planLimits[plan],
     });
@@ -216,13 +228,13 @@ export class FirebaseAdminService {
 
   // Ban user
   static async banUser(adminUid: string, userId: string, reason: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
     if (user.isAdmin) throw new Error("Cannot ban admin users");
 
-    await adminDb.collection("users").doc(userId).update({
+    await db.collection("users").doc(userId).update({
       isBanned: true,
       bannedAt: Timestamp.now(),
       bannedBy: adminUid,
@@ -237,12 +249,12 @@ export class FirebaseAdminService {
 
   // Unban user
   static async unbanUser(adminUid: string, userId: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
 
-    await adminDb.collection("users").doc(userId).update({
+    await db.collection("users").doc(userId).update({
       isBanned: false,
       bannedAt: null,
       bannedBy: null,
@@ -256,12 +268,12 @@ export class FirebaseAdminService {
 
   // Reset user messages
   static async resetUserMessages(adminUid: string, userId: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
 
-    await adminDb.collection("users").doc(userId).update({
+    await db.collection("users").doc(userId).update({
       messagesUsed: 0,
       lastMessageReset: Timestamp.now(),
     });
@@ -273,18 +285,19 @@ export class FirebaseAdminService {
 
   // Delete user (both Auth and Firestore)
   static async deleteUser(adminUid: string, userId: string) {
-    if (!adminDb || !adminAuth) throw new Error("Firebase not initialized");
+    const db = getAdminDb();
+    const auth = getAdminAuth();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
     if (user.isAdmin) throw new Error("Cannot delete admin users");
 
     // Delete from Firestore
-    await adminDb.collection("users").doc(userId).delete();
+    await db.collection("users").doc(userId).delete();
 
     // Delete from Auth
     try {
-      await adminAuth.deleteUser(userId);
+      await auth.deleteUser(userId);
     } catch (e) {
       console.warn("User not in Auth, continuing...");
     }
@@ -297,17 +310,18 @@ export class FirebaseAdminService {
 
   // Promote user to admin
   static async promoteUser(adminUid: string, userId: string) {
-    if (!adminDb || !adminAuth) throw new Error("Firebase not initialized");
+    const db = getAdminDb();
+    const auth = getAdminAuth();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
 
-    await adminDb.collection("users").doc(userId).update({
+    await db.collection("users").doc(userId).update({
       isAdmin: true,
     });
 
     try {
-      await adminAuth.setCustomUserClaims(userId, { admin: true });
+      await auth.setCustomUserClaims(userId, { admin: true });
     } catch (e) {
       console.warn("Could not set custom claims:", e);
     }
@@ -319,17 +333,18 @@ export class FirebaseAdminService {
 
   // Demote admin to user
   static async demoteUser(adminUid: string, userId: string) {
-    if (!adminDb || !adminAuth) throw new Error("Firebase not initialized");
+    const db = getAdminDb();
+    const auth = getAdminAuth();
 
     const user = await this.getUser(userId);
     if (!user) throw new Error("User not found");
 
-    await adminDb.collection("users").doc(userId).update({
+    await db.collection("users").doc(userId).update({
       isAdmin: false,
     });
 
     try {
-      await adminAuth.setCustomUserClaims(userId, {});
+      await auth.setCustomUserClaims(userId, {});
     } catch (e) {
       console.warn("Could not clear custom claims:", e);
     }
@@ -341,9 +356,9 @@ export class FirebaseAdminService {
 
   // Get all licenses
   static async getAllLicenses(limit = 100) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const snapshot = await adminDb.collection("licenses").limit(limit).get();
+    const snapshot = await db.collection("licenses").limit(limit).get();
 
     return snapshot.docs.map((doc) => ({
       key: doc.id,
@@ -363,11 +378,11 @@ export class FirebaseAdminService {
     plan: "Free" | "Classic" | "Pro",
     validityDays: number,
   ) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
     const licenseKey = `LIC-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
 
-    await adminDb.collection("licenses").doc(licenseKey).set({
+    await db.collection("licenses").doc(licenseKey).set({
       key: licenseKey,
       plan,
       validityDays,
@@ -389,12 +404,12 @@ export class FirebaseAdminService {
 
   // Invalidate license
   static async invalidateLicense(adminUid: string, licenseKey: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const license = await adminDb.collection("licenses").doc(licenseKey).get();
+    const license = await db.collection("licenses").doc(licenseKey).get();
     if (!license.exists) throw new Error("License not found");
 
-    await adminDb.collection("licenses").doc(licenseKey).update({
+    await db.collection("licenses").doc(licenseKey).update({
       valid: false,
       invalidatedAt: Timestamp.now(),
       invalidatedBy: adminUid,
@@ -407,12 +422,12 @@ export class FirebaseAdminService {
 
   // Delete license
   static async deleteLicense(adminUid: string, licenseKey: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const license = await adminDb.collection("licenses").doc(licenseKey).get();
+    const license = await db.collection("licenses").doc(licenseKey).get();
     if (!license.exists) throw new Error("License not found");
 
-    await adminDb.collection("licenses").doc(licenseKey).delete();
+    await db.collection("licenses").doc(licenseKey).delete();
 
     await this.logAdminAction(adminUid, "DELETE_LICENSE", {
       licenseKey,
@@ -422,11 +437,11 @@ export class FirebaseAdminService {
 
   // Get system statistics
   static async getSystemStats() {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const usersSnap = await adminDb.collection("users").get();
+    const usersSnap = await db.collection("users").get();
     const users = usersSnap.docs.map((d) => d.data());
-    const licensesSnap = await adminDb.collection("licenses").get();
+    const licensesSnap = await db.collection("licenses").get();
     const licenses = licensesSnap.docs.map((d) => d.data());
 
     const totalUsers = users.length;
@@ -448,7 +463,7 @@ export class FirebaseAdminService {
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-    const logsSnap = await adminDb
+    const logsSnap = await db
       .collection("admin_logs")
       .where("timestamp", ">=", Timestamp.fromDate(sevenDaysAgo))
       .get();
@@ -479,9 +494,9 @@ export class FirebaseAdminService {
 
   // Purge invalid licenses
   static async purgeInvalidLicenses(adminUid: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const snapshot = await adminDb
+    const snapshot = await db
       .collection("licenses")
       .where("valid", "==", false)
       .get();
@@ -501,9 +516,9 @@ export class FirebaseAdminService {
 
   // Get admin logs
   static async getAdminLogs(limit = 100) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const snapshot = await adminDb
+    const snapshot = await db
       .collection("admin_logs")
       .orderBy("timestamp", "desc")
       .limit(limit)
@@ -520,12 +535,12 @@ export class FirebaseAdminService {
 
   // Clear old logs
   static async clearOldLogs(adminUid: string, daysOld: number = 90) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysOld);
 
-    const snapshot = await adminDb
+    const snapshot = await db
       .collection("admin_logs")
       .where("timestamp", "<", Timestamp.fromDate(cutoffDate))
       .get();
@@ -546,9 +561,9 @@ export class FirebaseAdminService {
 
   // Get banned users
   static async getBannedUsers() {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const snapshot = await adminDb
+    const snapshot = await db
       .collection("users")
       .where("isBanned", "==", true)
       .get();
@@ -565,9 +580,9 @@ export class FirebaseAdminService {
 
   // Get AI configuration
   static async getAIConfig() {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const doc = await adminDb.collection("settings").doc("ai_config").get();
+    const doc = await db.collection("settings").doc("ai_config").get();
 
     if (!doc.exists) {
       return {
@@ -592,9 +607,9 @@ export class FirebaseAdminService {
       systemPrompt: string;
     },
   ) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    await adminDb.collection("settings").doc("ai_config").set(config);
+    await db.collection("settings").doc("ai_config").set(config);
 
     await this.logAdminAction(adminUid, "UPDATE_AI_CONFIG", config);
   }
@@ -603,10 +618,9 @@ export class FirebaseAdminService {
 
   // Get maintenance status
   static async getMaintenanceStatus() {
-    if (!adminDb) throw new Error("Database not initialized");
-
     try {
-      const doc = await adminDb.collection("settings").doc("maintenance").get();
+      const db = getAdminDb();
+      const doc = await db.collection("settings").doc("maintenance").get();
       if (!doc.exists) {
         return {
           global: false,
@@ -631,9 +645,9 @@ export class FirebaseAdminService {
 
   // Enable global maintenance
   static async enableGlobalMaintenance(adminUid: string, message: string = "") {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -652,9 +666,9 @@ export class FirebaseAdminService {
 
   // Disable global maintenance
   static async disableGlobalMaintenance(adminUid: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    await adminDb.collection("settings").doc("maintenance").set({
+    await db.collection("settings").doc("maintenance").set({
       global: false,
       partial: false,
       services: [],
@@ -673,9 +687,9 @@ export class FirebaseAdminService {
     services: string[] = [],
     message: string = "",
   ) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -695,9 +709,9 @@ export class FirebaseAdminService {
 
   // Disable partial maintenance
   static async disablePartialMaintenance(adminUid: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    await adminDb.collection("settings").doc("maintenance").set({
+    await db.collection("settings").doc("maintenance").set({
       global: false,
       partial: false,
       services: [],
@@ -712,15 +726,15 @@ export class FirebaseAdminService {
 
   // Enable IA service maintenance
   static async enableIAMaintenance(adminUid: string, message: string = "") {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const currentDoc = await adminDb
+    const currentDoc = await db
       .collection("settings")
       .doc("maintenance")
       .get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -736,15 +750,15 @@ export class FirebaseAdminService {
 
   // Disable IA service maintenance
   static async disableIAMaintenance(adminUid: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const currentDoc = await adminDb
+    const currentDoc = await db
       .collection("settings")
       .doc("maintenance")
       .get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -761,15 +775,15 @@ export class FirebaseAdminService {
     adminUid: string,
     message: string = "",
   ) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const currentDoc = await adminDb
+    const currentDoc = await db
       .collection("settings")
       .doc("maintenance")
       .get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -788,15 +802,15 @@ export class FirebaseAdminService {
 
   // Disable License service maintenance
   static async disableLicenseMaintenance(adminUid: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const currentDoc = await adminDb
+    const currentDoc = await db
       .collection("settings")
       .doc("maintenance")
       .get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -814,15 +828,15 @@ export class FirebaseAdminService {
     plannedTime: string,
     message: string = "",
   ) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const currentDoc = await adminDb
+    const currentDoc = await db
       .collection("settings")
       .doc("maintenance")
       .get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
@@ -842,15 +856,15 @@ export class FirebaseAdminService {
 
   // Disable Planned maintenance
   static async disablePlannedMaintenance(adminUid: string) {
-    if (!adminDb) throw new Error("Database not initialized");
+    const db = getAdminDb();
 
-    const currentDoc = await adminDb
+    const currentDoc = await db
       .collection("settings")
       .doc("maintenance")
       .get();
     const currentData = currentDoc.exists ? currentDoc.data() : {};
 
-    await adminDb
+    await db
       .collection("settings")
       .doc("maintenance")
       .set({
