@@ -56,18 +56,14 @@ import {
 } from "./middleware/security";
 
 export function createServer() {
-  // Initialize Firebase Admin SDK
+  // Initialize Firebase Admin SDK (optional - only needed for production)
   try {
     initializeFirebaseAdmin();
   } catch (error) {
+    console.error("[Server] Firebase initialization error:", error);
     console.error(
-      "[Server] FATAL: Failed to initialize Firebase. App will not work.",
+      "[Server] AI chat and admin features will not work without Firebase credentials.",
     );
-    console.error(
-      "[Server] Error:",
-      error instanceof Error ? error.message : String(error),
-    );
-    throw error;
   }
 
   const app = express();
