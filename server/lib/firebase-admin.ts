@@ -19,17 +19,11 @@ export function initializeFirebaseAdmin() {
     let serviceAccount: any;
     const fullJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
 
-    // In development without Firebase credentials, log a warning but allow app to start
     if (!fullJson) {
-      console.warn(
-        "[Firebase] ⚠️  FIREBASE_SERVICE_ACCOUNT_KEY not set. Running in degraded mode.",
+      throw new Error(
+        "FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set. " +
+          "Set this in your deployment environment (Vercel, etc.)",
       );
-      console.warn("[Firebase] AI chat and admin panel will not work locally.");
-      console.warn(
-        "[Firebase] This is expected in development. Set the env var for production.",
-      );
-      initialized = true;
-      return;
     }
 
     try {
