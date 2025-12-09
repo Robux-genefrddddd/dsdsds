@@ -131,6 +131,17 @@ export function createServer() {
     res.json({ message: ping });
   });
 
+  // Health check endpoint
+  apiRouter.get("/health", (_req, res) => {
+    const { isAdminInitialized } = require("./lib/firebase-admin");
+    const fbStatus = isAdminInitialized();
+    res.json({
+      status: "ok",
+      firebase: fbStatus ? "initialized" : "not initialized",
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   apiRouter.get("/demo", handleDemo);
 
   // IP detection routes (public, with rate limiting)
