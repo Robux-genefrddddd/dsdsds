@@ -239,10 +239,12 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const content = data?.choices?.[0]?.message?.content || "Pas de réponse";
 
     // Update user message count in Firestore
+    const newMessagesUsed = messagesUsed + 1;
     try {
       await userDocRef.update({
-        messagesUsed: messagesUsed + 1,
+        messagesUsed: newMessagesUsed,
       });
+      console.log(`Updated message count for ${userId}: ${newMessagesUsed}/${messagesLimit}`);
     } catch (updateError) {
       console.error("Failed to update message count:", updateError);
       // Log but don't fail the response - user got their answer
@@ -251,7 +253,7 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     // Prepare response
     const responseData = {
       content,
-      messagesUsed: messagesUsed + 1,
+      messagesUsed: newMessagesUsed,
       messagesLimit,
     };
 
