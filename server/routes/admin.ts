@@ -29,9 +29,10 @@ export const handleGetAllUsers: RequestHandler = async (req, res) => {
 
     return res.json({ success: true, users });
   } catch (error) {
-    console.error("Get users error:", error);
+    console.error("[Admin] Get users error:", error);
     const message = error instanceof Error ? error.message : "Operation failed";
-    return res.status(401).json({ success: false, message });
+    const status = message.includes("not initialized") ? 503 : 401;
+    return res.status(status).json({ success: false, error: message });
   }
 };
 
