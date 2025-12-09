@@ -39,10 +39,11 @@ export const handleAIChat: RequestHandler = async (req, res) => {
     const userId = decoded.uid;
 
     // Get user data and verify credits
-    const db = getAdminDb();
-
-    if (!db) {
-      console.error("Firebase Firestore not initialized");
+    let db;
+    try {
+      db = getAdminDb();
+    } catch (dbError) {
+      console.error("[AI] Firebase Firestore error:", dbError);
       return res.status(503).json({
         error: "Service temporarily unavailable. Firebase not initialized.",
       });
